@@ -1,10 +1,10 @@
 /* 수업일지 — 앱 껍데기만 캐시한다. 시트 데이터(Apps Script /exec)는 가로채지 않는다. */
-var CACHE = "class-log-v2";
+var CACHE = "class-log-v3";
 var SHELL = [
   "./",
   "./index.html",
-  "./styles.css?v=1.1.0",
-  "./app.js?v=1.1.0",
+  "./styles.css?v=1.1.1",
+  "./app.js?v=1.1.1",
   "./manifest.webmanifest",
   "./icon-192.png",
   "./icon-512.png"
