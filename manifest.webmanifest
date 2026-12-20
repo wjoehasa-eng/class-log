@@ -1,0 +1,26 @@
+{
+  "name": "수업일지 — 자동 정돈",
+  "short_name": "수업일지",
+  "description": "구글 시트 수업일지를 그대로 읽어 교시 카드·링크·준비물·검색으로 자동 정돈해 보여주는 웹앱",
+  "lang": "ko",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#F2F4F6",
+  "theme_color": "#F2F4F6",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

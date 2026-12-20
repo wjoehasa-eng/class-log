@@ -1,0 +1,11 @@
+_shots/
+_site/
+_tmp/
+*.log
+.DS_Store
+
+__pycache__/
+*.pyc
+
+# 작업 중 생기는 임시 파일(NFS)
+.nfs*
