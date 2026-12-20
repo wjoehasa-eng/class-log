@@ -96,8 +96,14 @@ python3 tests/parser_real_test.py --sample "26.12(4주)=/path/cl_4.json" --sampl
 python3 tests/code_gs_test.py
 ```
 
-## 남은 배포 단계 (이 저장소 밖)
+## 배포 (GitHub Pages)
 
-1. GitHub `wjoehasa-eng/class-log` (Public) 저장소를 만든 뒤 이 폴더를 올리고 GitHub Pages 를 켭니다.
-2. 수업일지 시트에 붙인 `Code.gs` 를 위 절차대로 **웹 앱 배포**해 `/exec` 주소를 받습니다.
-3. 앱 주소 뒤에 `#s=</exec 주소>` 를 붙여 확인하고, 폰 홈 화면에 설치(또는 `나만의 포털`에 등록)합니다.
+- 저장소: `https://github.com/wjoehasa-eng/class-log` (Public)
+- 라이브: `https://wjoehasa-eng.github.io/class-log/`
+- `sh deploy.sh` — `main`을 올리고 `gh-pages` 내용을 `main`과 똑같이 맞춰 올립니다 (Pages 게시: `gh-pages` /).
+
+## 수업일지 시트 연결 (시트마다 한 번)
+
+1. `2026_수업일지` 시트 → **확장 프로그램 → Apps Script** → 새 프로젝트 이름을 먼저 `class-log` 로 정하고 `apps-script/Code.gs` 전체를 붙여넣기
+2. **배포 → 새 배포 → 웹 앱** (실행: 나 · 액세스: 모든 사용자) → `/exec` 주소 복사
+3. 앱 주소 뒤에 `#s=</exec 주소>` 를 붙여 열면 `ping` 응답의 `sheetUrl` 로 **구글 시트 원본 열기** 버튼이 자동으로 켜집니다. 폰 홈 화면에 설치하거나 `나만의 포털`에 등록해 쓰면 됩니다.
