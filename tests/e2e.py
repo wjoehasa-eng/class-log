@@ -130,8 +130,8 @@ def main():
         ok('수업일지' in pg.title(), 'title')
         ok('12.21' in pg.inner_text('#subTitle') or '12.' in pg.inner_text('#subTitle'), 'subTitle 날짜: ' + pg.inner_text('#subTitle'))
         ok(pg.inner_text('#modeChip') == '데모 데이터', 'modeChip demo')
-        ok(pg.eval_on_selector_all('.col', 'e=>e.length') == 5, '주간 보드 5칼럼')
-        ok('오늘' in pg.inner_text('.col.today .col-head'), '오늘 칼럼 강조')
+        ok(pg.eval_on_selector_all('.board .col-head', 'e=>e.length') == 5, '주간 보드 5칼럼')
+        ok('오늘' in pg.inner_text('.board .col-head.today'), '오늘 칼럼 강조')
         ok(pg.inner_text('.today-card .tc-title').startswith('오늘 챙길 것'), '오늘 챙길 것 카드')
         check_n = pg.eval_on_selector_all('.check-item', 'e=>e.length')
         ok(check_n == 5, f'오늘 체크리스트 5개 (실제 {check_n})')
@@ -151,7 +151,97 @@ def main():
         # 스크린샷 (체크 전 상태)
         pg.screenshot(path=os.path.join(args.final_dir, 'class_log_week.png'))
         pg.screenshot(path=os.path.join(args.final_dir, 'class_log_v2_week.png'))
+        pg.screenshot(path=os.path.join(args.final_dir, 'class_log_v111_aligned.png'), full_page=True)
         pg.screenshot(path=os.path.join(args.shots_dir, 'desktop_week.png'))
+
+        # v1.1.1: 5열 주간 보드 가로선 정렬 — 같은 교시(1~6교시)·점심시간 행이 월~목에서 같은 top(≤1px)에 놓이는지
+        def check_board_rows(tag):
+            info = pg.evaluate("""() => {
+              const board = document.querySelector('.board');
+              const heads = [...board.querySelectorAll('.col-head')];
+              const order = []; const seen = new Set();
+              for (const el of board.querySelectorAll('[data-slot]')) {
+                const s = el.getAttribute('data-slot');
+                if (!seen.has(s)) { seen.add(s); order.push(s); }
+              }
+              const rows = order.map(s => {
+                const cells = {};
+                for (const el of board.querySelectorAll('[data-slot="' + s + '"]')) {
+                  const r = el.getBoundingClientRect();
+                  const card = el.querySelector('.lesson-card');
+                  const cr = card ? card.getBoundingClientRect() : null;
+                  cells[el.getAttribute('data-col')] = {
+                    top: r.top, bottom: r.bottom, height: r.height,
+                    cardTop: cr ? cr.top : null, cardBottom: cr ? cr.bottom : null, cardHeight: cr ? cr.height : null,
+                    empty: el.classList.contains('slot-empty')
+                  };
+                }
+                return { slot: s, cells: cells };
+              });
+              const colEmpty = [...board.querySelectorAll('.col-empty')].map(e => {
+                const r = e.getBoundingClientRect();
+                return { col: e.getAttribute('data-col'), top: r.top, bottom: r.bottom, text: e.innerText.trim() };
+              });
+              return {
+                headTop: heads.map(e => e.getBoundingClientRect().top),
+                headBottom: heads.map(e => e.getBoundingClientRect().bottom),
+                rows: rows, colEmpty: colEmpty,
+                emptySlots: board.querySelectorAll('.slot-empty').length,
+                cards: board.querySelectorAll('.lesson-card').length
+              };
+            }""")
+            ok(len(info['headTop']) == 5 and (max(info['headTop']) - min(info['headTop'])) <= 1, f'[{tag}] 요일 헤더 5개가 같은 가로선')
+            ok(len(info['headBottom']) == 5 and (max(info['headBottom']) - min(info['headBottom'])) <= 1, f'[{tag}] 요일 헤더 높이 동일')
+            slots = [r['slot'] for r in info['rows']]
+            ok(slots == ['1', '2', '3', '4', '5', 'lunch', '6'], f'[{tag}] 슬롯 행 순서 {slots}')
+            for row in info['rows']:
+                cells = row['cells']
+                mt = [cells.get(str(c)) for c in range(4)]           # 월~목 (비휴일 요일)
+                if not all(mt):
+                    ok(False, f'[{tag}] {row["slot"]} 행이 월~목 모두에 없음')
+                    continue
+                tops = [c['top'] for c in mt]
+                ok(max(tops) - min(tops) <= 1, f'[{tag}] {row["slot"]} 행 top 정렬 오차 {max(tops) - min(tops):.2f}px (top={tops})')
+                if row['slot'] != 'lunch':
+                    bottoms = [c['bottom'] for c in mt]
+                    ok(max(bottoms) - min(bottoms) <= 1, f'[{tag}] {row["slot"]} 행 bottom 정렬 오차 {max(bottoms) - min(bottoms):.2f}px')
+                    carded = [c for c in mt if c['cardTop'] is not None]
+                    if carded:
+                        ct = [c['cardTop'] for c in carded]
+                        cb = [c['cardBottom'] for c in carded]
+                        ch = [c['cardHeight'] for c in carded]
+                        ok(max(ct) - min(ct) <= 1, f'[{tag}] {row["slot"]} 카드 top 정렬 오차 {max(ct) - min(ct):.2f}px')
+                        ok(max(cb) - min(cb) <= 1 and max(ch) - min(ch) <= 1, f'[{tag}] {row["slot"]} 카드 하단선·높이 정렬 오차 {max(cb) - min(cb):.2f}px')
+            # 행끼리 겹치지 않고 위에서 아래로 순서대로인지
+            prev_bottom = max(info['headBottom'])
+            for row in info['rows']:
+                tops = [row['cells'][str(c)]['top'] for c in range(4) if str(c) in row['cells']]
+                ok(tops and min(tops) >= prev_bottom - 1, f'[{tag}] {row["slot"]} 행이 이전 행 아래에 있음')
+                prev_bottom = max(row['cells'][str(c)]['bottom'] for c in range(4) if str(c) in row['cells'])
+            return info
+
+        info_w0 = check_board_rows('26.12(4주)')
+        # 12.25(금) 휴일: 열 전체를 덮는 '휴일 · 기록 없음' 이 다른 요일 행을 밀지 않고 1교시 행~마지막 행에 걸쳐 있는지
+        ok(len(info_w0['colEmpty']) == 1 and info_w0['colEmpty'][0]['col'] == '4' and '휴일 · 기록 없음' in info_w0['colEmpty'][0]['text'], '휴일 열 col-empty 표시')
+        ok(abs(info_w0['colEmpty'][0]['top'] - info_w0['rows'][0]['cells']['0']['top']) <= 1 and abs(info_w0['colEmpty'][0]['bottom'] - info_w0['rows'][-1]['cells']['0']['bottom']) <= 1, '휴일 열이 전체 행 높이에 맞춰짐')
+
+        # 26.12(3주): 금요일 4~6교시 기록 없음 → 빈 슬롯(.slot-empty)으로 행을 유지하고 월~목 행 정렬은 그대로
+        pg.click('[data-week="older"]'); pg.wait_for_timeout(450)
+        ok('26.12(3주)' in pg.inner_text('.week-title strong'), '이전 주(3주) 이동')
+        info_w1 = check_board_rows('26.12(3주)')
+        ok(info_w1['emptySlots'] == 3 and len(info_w1['colEmpty']) == 0, f'3주: 금요일 4~6교시 빈 슬롯 3개 (empty={info_w1["emptySlots"]}, colEmpty={len(info_w1["colEmpty"])})')
+        fri = {r['slot']: r['cells'].get('4') for r in info_w1['rows']}
+        ok(fri['4'] and fri['4']['empty'] and fri['6'] and fri['6']['empty'] and fri['1'] and not fri['1']['empty'], '3주: 금요일 1교시 카드·4~6교시 빈 슬롯')
+        ok(abs(fri['4']['top'] - info_w1['rows'][3]['cells']['0']['top']) <= 1, '3주: 금요일 빈 슬롯도 4교시 행에 정렬')
+
+        # 26.12(2주): 금요일은 1교시만 기록 → 2~6교시 빈 슬롯 5개
+        pg.click('[data-week="older"]'); pg.wait_for_timeout(450)
+        ok('26.12(2주)' in pg.inner_text('.week-title strong'), '이전 주(2주) 이동')
+        info_w2 = check_board_rows('26.12(2주)')
+        ok(info_w2['emptySlots'] == 5, f'2주: 금요일 2~6교시 빈 슬롯 5개 (empty={info_w2["emptySlots"]})')
+        pg.click('[data-week="newer"]'); pg.wait_for_timeout(400)
+        pg.click('[data-week="newer"]'); pg.wait_for_timeout(400)
+        ok('26.12(4주)' in pg.inner_text('.week-title strong'), '이번 주(4주) 복귀')
 
         # 1초 타이머: 분이 바뀌면 카드 진행률·점심 강조가 저절로 갱신된다
         pg.clock.set_fixed_time('2026-12-21T09:20:00+09:00')
@@ -195,7 +285,7 @@ def main():
         pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
 
         # 상세 모달 · 직전 진도
-        pg.click('.col.today .more-btn >> nth=0'); pg.wait_for_timeout(250)
+        pg.click('.slot.today .more-btn >> nth=0'); pg.wait_for_timeout(250)
         ok('국어' in pg.inner_text('#sheetTitle') and '1교시' in pg.inner_text('#sheetTitle'), '상세 모달 제목 ' + pg.inner_text('#sheetTitle'))
         body_txt = pg.inner_text('#sheetBody')
         ok('겨울 단원 첫 차시' in body_txt and '인쇄하기' in body_txt, '상세 모달 본문/챙길 것')

@@ -1,10 +1,10 @@
-/* 수업일지 자동 정돈 웹앱 — v1.1.0
+/* 수업일지 자동 정돈 웹앱 — v1.1.1
  * 시트는 읽기만 한다. 시트 구조(A1:M25 · 교시 2행 페어 · G~M 스크랩 · 놀이수집)를 그대로 파싱한다.
  */
 (function () {
   'use strict';
 
-  var VERSION = '1.1.0';
+  var VERSION = '1.1.1';
   var DOW = ['월', '화', '수', '목', '금'];
   var DOW_FULL = ['월요일', '화요일', '수요일', '목요일', '금요일'];
   var LS = {
@@ -1002,6 +1002,65 @@
       previewHTML + linkHTML + moreHTML + nowBar + '</article>';
   }
 
+  /* 데스크톱 5열 주간 보드 — 시간표 슬롯(교시·점심시간)마다 한 행(row)을 만들고
+     다섯 요일의 같은 슬롯을 CSS Grid의 같은 행에 나란히 놓아 가로선을 맞춘다.
+     기록이 없는 칸은 연한 빈 슬롯(.slot-empty), 기록이 아예 없는 요일(휴일 등)은
+     그 열 전체를 덮는 .col-empty 로 두어 아래 교시가 위로 당겨지지 않게 한다. */
+  function boardHTML(wk) {
+    var todayIso = state.todayIso;
+    var dayHasAny = wk.dates.map(function (d, i) {
+      return wk.entries.some(function (en) { return en.type === 'period' && en.cells[i] && !en.cells[i].empty; });
+    });
+    // 실제로 그릴 슬롯 행: 어느 요일엔가 기록이 있는 교시 + (뒤에 교시가 남아 있을 때만) 점심시간
+    var rows = [];
+    wk.entries.forEach(function (en, idx) {
+      if (en.type === 'lunch') {
+        var hasLater = wk.entries.slice(idx + 1).some(function (x) {
+          return x.type === 'period' && x.cells.some(function (c, i) { return dayHasAny[i] && c && !c.empty; });
+        });
+        if (hasLater) rows.push(en);
+      } else if (en.cells.some(function (c, i) { return dayHasAny[i] && c && !c.empty; })) {
+        rows.push(en);
+      }
+    });
+    var span = Math.max(1, rows.length);
+    var parts = [];
+    wk.dates.forEach(function (d, i) {
+      var isToday = d.iso === todayIso;
+      var pins = '';
+      if (isToday) pins += '<span class="pin">오늘</span>';
+      if (d.flag) pins += '<span class="pin hol">휴일</span>';
+      parts.push('<div class="col-head' + (isToday ? ' today' : '') + '" data-col="' + i + '" style="grid-column:' + (i + 1) + ';grid-row:1">' +
+        '<span class="dow">' + esc(d.dow) + '</span><span class="date">' + esc(d.md || '') + '</span>' + pins + '</div>');
+      if (!dayHasAny[i]) {
+        parts.push('<div class="col-empty" data-col="' + i + '" style="grid-column:' + (i + 1) + ';grid-row:2 / span ' + span + '">' +
+          (d.flag ? '휴일 · 기록 없음' : '수업 기록 없음') + '</div>');
+      }
+    });
+    rows.forEach(function (en, ri) {
+      var r = ri + 2;
+      if (en.type === 'lunch') {
+        wk.dates.forEach(function (d, i) {
+          if (!dayHasAny[i]) return;
+          var lunchNow = activeSlotInfo(d.iso, en.start, en.end);
+          parts.push('<div class="lunch-row lunch-slot' + (lunchNow ? ' now' : '') + '" data-col="' + i + '" data-slot="lunch" style="grid-column:' + (i + 1) + ';grid-row:' + r + '">점심시간' + (en.time ? ' ' + esc(en.time) : '') + (lunchNow ? ' · 진행 중' : '') + '</div>');
+        });
+        return;
+      }
+      wk.dates.forEach(function (d, i) {
+        if (!dayHasAny[i]) return;
+        var cell = en.cells[i];
+        var pos = 'grid-column:' + (i + 1) + ';grid-row:' + r;
+        if (cell && !cell.empty) {
+          parts.push('<div class="slot' + (d.iso === todayIso ? ' today' : '') + '" data-col="' + i + '" data-slot="' + en.num + '" style="' + pos + '">' + lessonCardHTML(cell, wk.tab) + '</div>');
+        } else {
+          parts.push('<div class="slot slot-empty" data-col="' + i + '" data-slot="' + en.num + '" style="' + pos + '" aria-hidden="true"><span class="slot-empty-label">' + esc(en.label) + '</span></div>');
+        }
+      });
+    });
+    return '<div class="board">' + parts.join('') + '</div>';
+  }
+
   function dayEntriesHTML(wk, dayIdx) {
     var hasAny = wk.entries.some(function (en) { return en.type === 'period' && en.cells[dayIdx] && !en.cells[dayIdx].empty; });
     if (!hasAny) {
@@ -1113,15 +1172,7 @@
         (d.flag ? '<span class="dt-hol">휴일</span>' : '') + '</button>';
     }).join('') + '</div>';
 
-    var board = '<div class="board">' + wk.dates.map(function (d, i) {
-      var isToday = d.iso === todayIso;
-      var pins = '';
-      if (isToday) pins += '<span class="pin">오늘</span>';
-      if (d.flag) pins += '<span class="pin hol">휴일</span>';
-      return '<div class="col' + (isToday ? ' today' : '') + '">' +
-        '<div class="col-head"><span class="dow">' + esc(d.dow) + '</span><span class="date">' + esc(d.md || '') + '</span>' + pins + '</div>' +
-        '<div class="col-body">' + dayEntriesHTML(wk, i) + '</div></div>';
-    }).join('') + '</div>';
+    var board = boardHTML(wk);
 
     var sel = wk.dates[state.selectedDay] || {};
     var dayCaption = '<div class="day-caption">' + esc((sel.md ? (sel.m + '월 ' + sel.d + '일 ') : '') + (sel.dowFull || '')) +
